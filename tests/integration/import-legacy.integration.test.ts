@@ -1,4 +1,4 @@
-// The legacy importer run against the REAL (hosted) database three times, the way
+// The legacy importer run against a local Supabase database three times, the way
 // newer copies of the office workbook arrive. Self-skips unless SUPABASE_DB_URL and
 // SUPABASE_SECRET_KEY are set and the import ledger exists. Addresses resolve
 // through the fake maps provider, which the app always uses under vitest, and the

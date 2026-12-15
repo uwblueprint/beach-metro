@@ -1,4 +1,4 @@
-// Members-screen data layer against the REAL (hosted) database, through the
+// Members-screen data layer against a local Supabase database, through the
 // service layer. Self-skips unless SUPABASE_DB_URL and SUPABASE_SECRET_KEY are set
 // and the schema is pushed. Every row created here is deleted in afterAll.
 // @vitest-environment node
@@ -73,7 +73,7 @@ function unique(prefix: string): string {
 }
 
 describe.skipIf(!RUN)("members list", () => {
-  // ISOLATION: this suite shares the hosted database with other suites that create
+  // ISOLATION: this suite shares the database with other suites that create
   // and delete people while it runs. So every assertion is either a property of a
   // SINGLE read, or a statement about the fixture row this suite owns. Comparing
   // the contents of two independent reads is inherently racy here and was the

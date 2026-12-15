@@ -107,7 +107,7 @@ supabase/
   migrations/20260706200000_initial_schema.sql        the whole schema
   seed.sql                                             deterministic fixtures
 scripts/    db.sh · seed.ts · create-admin.ts · refresh-coords.ts
-tests/      *.test.ts (unit) · integration/ (hosted-DB) · e2e/api-smoke.spec.ts
+tests/      *.test.ts (unit) · integration/ (local database only) · e2e/api-smoke.spec.ts
 ```
 
 ---
@@ -295,7 +295,7 @@ for the full detail, owner, and code location of each).
 **Operational**
 - **Disable legacy API keys** in the dashboard — a real `sb_secret_...` key is in use now, but the leaked legacy `service_role` JWT stays valid until that click.
 - **`pnpm db:types` still fails locally** — its `--db-url` path needs Docker; `--project-id` needs `supabase login`. Types were hand-verified against a live schema introspection instead (zero drift); regenerate for real once one of those is available.
-- **CI secrets** — integration tests self-skip until `SUPABASE_DB_URL` + `SUPABASE_SECRET_KEY` are added as GitHub Actions secrets (decide if CI should touch the hosted DB).
+- **Integration tests never touch the hosted DB** — CI runs them on a throwaway local stack, and `vitest.config.ts` skips them whenever `.env.local` points at the hosted project.
 - **Idempotency keys / rate limiting** — not implemented.
 
 ---
@@ -306,7 +306,7 @@ Setup + the full suite/invariant map + curl recipes: [`backend_testing.md`](back
 Quick version:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test   # static + unit (integration self-skips w/o creds)
+pnpm typecheck && pnpm lint && pnpm test   # static + unit (integration skips unless .env.local points at a local stack)
 # once SUPABASE_DB_URL + SUPABASE_SECRET_KEY are in .env.local:
 pnpm db:push && pnpm db:seed               # apply schema + fixtures to the hosted project
 pnpm create-admin you@example.com <pw>     # a login

@@ -18,7 +18,7 @@ and how to re-test any behavior by hand later.
 
 | Command | What it proves | Needs |
 |---|---|---|
-| `pnpm test` | Unit: pure business math + schema edges + the handler envelope. Integration: every state-machine invariant against the real DB (auto-skips without creds). | nothing / creds+push for integration |
+| `pnpm test` | Unit: pure business math + schema edges + the handler envelope. Integration: every state-machine invariant against a local database (skips unless .env.local points at a local stack). | nothing / creds+push for integration |
 | `pnpm smoke` | HTTP end-to-end: real login → every list endpoint 200, 401/404/422 envelope shapes, Maps provider path. Read-only, safe to rerun. | dev server env + SMOKE_ADMIN_* |
 | `pnpm test:e2e` | UI smoke (login page renders) + the API smoke above. | same |
 | `pnpm typecheck` / `lint` / `format:check` / `build` | Static gates (CI runs all of these + `pnpm test`). | nothing |

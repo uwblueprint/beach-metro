@@ -1,4 +1,4 @@
-// The label sheet for a drop, against the REAL (hosted) database through the
+// The label sheet for a drop, against a local Supabase database through the
 // service layer. Self-skips unless SUPABASE_DB_URL and SUPABASE_SECRET_KEY are
 // set and the drop_kind migration is applied. Every row created here is deleted
 // in afterAll.

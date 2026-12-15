@@ -1,4 +1,4 @@
-// Finances data layer against the REAL (hosted) database, through the service
+// Finances data layer against a local Supabase database, through the service
 // layer. Self-skips unless SUPABASE_DB_URL and SUPABASE_SECRET_KEY are set and the
 // schema is pushed. Every row created here is deleted in afterAll.
 //

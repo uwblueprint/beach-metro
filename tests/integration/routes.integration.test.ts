@@ -1,4 +1,4 @@
-// Drops on the routes screen, against the REAL (hosted) database through the
+// Drops on the routes screen, against a local Supabase database through the
 // service layer. Self-skips unless SUPABASE_DB_URL and SUPABASE_SECRET_KEY are
 // set and the assigned_captain_id migration is applied. Every row created here
 // is deleted in afterAll.

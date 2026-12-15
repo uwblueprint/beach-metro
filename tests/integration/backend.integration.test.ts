@@ -1,4 +1,4 @@
-// End-to-end business-invariant tests against the REAL (hosted) database, through
+// End-to-end business-invariant tests against a local Supabase database, through
 // the service layer. They self-skip unless SUPABASE_DB_URL and SUPABASE_SECRET_KEY
 // are set in .env.local AND the schema has been pushed (pnpm db:push).
 // Every row created here is deleted in afterAll.
@@ -62,7 +62,7 @@ async function expectServiceError(promise: Promise<unknown>, status: number): Pr
   }
 }
 
-describe.skipIf(!RUN)("backend business invariants (hosted DB)", () => {
+describe.skipIf(!RUN)("backend business invariants (local DB)", () => {
   // Shared scenario state, built up across sequential tests.
   let bundleCaptainId: string; // pay: bundle @ 1.25
   let dropCaptainId: string; // pay: drop @ 2.00
