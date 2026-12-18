@@ -154,8 +154,14 @@ describe.skipIf(!RUN)("an office cycle from roster to paid", () => {
     const { csv } = await S().years.exportYearCsv(year.id);
     expect(csv).toContain("3.75 (paid)");
 
+    // The issue carries every active route in the database, not only this test's,
+    // so the overview's papers are checked against the label sheet's for the same issue.
+    const sheetPapers = (await S().labels.listLabels(issue.id)).groups
+      .flatMap((g) => g.routes)
+      .reduce((sum, r) => sum + r.papers, 0);
+    expect(sheetPapers).toBeGreaterThanOrEqual(125);
     const overview = await S().overview.getOverview({ yearId: year.id, period: "ytd" });
-    expect(overview.papersPerIssue.find((p) => p.issueId === issue.id)?.papers).toBe(125);
+    expect(overview.papersPerIssue.find((p) => p.issueId === issue.id)?.papers).toBe(sheetPapers);
     expect(overview.captainPayments.find((l) => l.captainId === captain.id)?.amount).toBe(3.75);
   });
 
