@@ -100,45 +100,52 @@ async function recalculateIssues(issueIds: string[]): Promise<void> {
     );
   };
 
-  for (const issueId of live) {
-    const [payoutsRes, deliveriesRes] = await Promise.all([
-      client.from("captain_payouts").select("*").eq("issue_id", issueId),
-      client.from("route_deliveries").select("*").eq("issue_id", issueId),
-    ]);
-    if (payoutsRes.error) throwDb(payoutsRes.error);
-    if (deliveriesRes.error) throwDb(deliveriesRes.error);
-    const payouts = ((payoutsRes.data ?? []) as CaptainPayoutRow[]).map(coercePayoutNumerics);
-    const deliveries = (deliveriesRes.data ?? []) as RouteDeliveryRow[];
+  // Issues are independent, so each is read and written alongside the others,
+  // which keeps a save quick with a year's worth of open issues.
+  await Promise.all(
+    live.map(async (issueId) => {
+      const [payoutsRes, deliveriesRes] = await Promise.all([
+        client.from("captain_payouts").select("*").eq("issue_id", issueId),
+        client.from("route_deliveries").select("*").eq("issue_id", issueId),
+      ]);
+      if (payoutsRes.error) throwDb(payoutsRes.error);
+      if (deliveriesRes.error) throwDb(deliveriesRes.error);
+      const payouts = ((payoutsRes.data ?? []) as CaptainPayoutRow[]).map(coercePayoutNumerics);
+      const deliveries = (deliveriesRes.data ?? []) as RouteDeliveryRow[];
 
-    const deliveriesByCaptain = new Map<string, RouteDeliveryRow[]>();
-    for (const d of deliveries) {
-      const captainId = captainOfRoute(d.route_id);
-      if (!captainId) continue;
-      const list = deliveriesByCaptain.get(captainId) ?? [];
-      list.push(d);
-      deliveriesByCaptain.set(captainId, list);
-    }
-
-    for (const payout of payouts) {
-      if (payout.paid) continue; // paid locks the cell, even on a reopened issue
-      const captain = captains.find((c) => c.id === payout.captain_id);
-      if (!captain) continue;
-      const rows = (deliveriesByCaptain.get(payout.captain_id) ?? []).map((d) => ({
-        paperCount: d.paper_count,
-        bundles: d.bundles,
-        dropCount: d.drop_count,
-        missedCount: d.missed_count,
-      }));
-      const amount = calculatedAmount(captain.pay_type, captain.pay_rate, rows);
-      if (amount !== payout.calculated_amount) {
-        // Matching on unpaid as well keeps a cell marked paid since the read above as it was.
-        const { error } = await client
-          .from("captain_payouts")
-          .update({ calculated_amount: amount })
-          .eq("id", payout.id)
-          .eq("paid", false);
-        if (error) throwDb(error);
+      const deliveriesByCaptain = new Map<string, RouteDeliveryRow[]>();
+      for (const d of deliveries) {
+        const captainId = captainOfRoute(d.route_id);
+        if (!captainId) continue;
+        const list = deliveriesByCaptain.get(captainId) ?? [];
+        list.push(d);
+        deliveriesByCaptain.set(captainId, list);
       }
-    }
-  }
+
+      const updates = [];
+      for (const payout of payouts) {
+        if (payout.paid) continue; // paid locks the cell, even on a reopened issue
+        const captain = captains.find((c) => c.id === payout.captain_id);
+        if (!captain) continue;
+        const rows = (deliveriesByCaptain.get(payout.captain_id) ?? []).map((d) => ({
+          paperCount: d.paper_count,
+          bundles: d.bundles,
+          dropCount: d.drop_count,
+          missedCount: d.missed_count,
+        }));
+        const amount = calculatedAmount(captain.pay_type, captain.pay_rate, rows);
+        if (amount !== payout.calculated_amount) {
+          // Matching on unpaid as well keeps a cell marked paid since the read above as it was.
+          updates.push(
+            client
+              .from("captain_payouts")
+              .update({ calculated_amount: amount })
+              .eq("id", payout.id)
+              .eq("paid", false),
+          );
+        }
+      }
+      for (const { error } of await Promise.all(updates)) if (error) throwDb(error);
+    }),
+  );
 }

@@ -33,3 +33,4 @@ docs/
 | [`backend_guide.md`](backend_guide.md)                                         | Backend walkthrough + API quick-reference   | —          | Living  |
 | [`open_items.md`](open_items.md)                                               | Open calculations / decisions still pending | —          | Living  |
 | [`backend_testing.md`](backend_testing.md)                                     | How to verify the backend (suites + curl)   | —          | Living  |
+| [`operations.md`](operations.md)                                               | Running and debugging the live app          | —          | Living  |

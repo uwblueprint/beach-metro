@@ -369,7 +369,10 @@ function PaymentAmountPopover({
   }, [clearOpenTimeout, clearCloseTimeout]);
 
   const bundleLabel = `${paymentDetail.bundleCount} ${paymentDetail.bundleCount === 1 ? "bundle" : "bundles"}`;
-  const calculatedValue = override?.originalValue ?? value;
+  // The "N bundles × rate" line shows what the formula gives today. A frozen
+  // cell keeps the amount it was frozen at, which differs once routes change
+  // after the freeze.
+  const calculatedValue = paymentDetail.calculatedAmount;
   const hasSubstitute = substituteCaptain !== "None";
   const hasComment = Boolean(comment?.trim());
 

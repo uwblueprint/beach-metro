@@ -1505,7 +1505,13 @@ function RouteDetailPanel({
   const labelRoute = findLabelRoute(labels.data, routeId);
   const standingRows = r ? papersRowsFromRoute(r) : [];
   const dirtyBundles = papersRows !== null && r && papersRowsDiffer(papersRows, standingRows);
-  const labelsMatchRows = !dirtyBundles && rowsMatchIssueBundles(standingRows, labelRoute?.bundles);
+  // Ticks only apply to an open issue whose bundles are the rows shown. While
+  // they don't, row edits must not rewrite the ticks, or removing an added row
+  // would untick a labelled bundle and the next save would unmark it.
+  const labelsMatchRows =
+    labels.data?.issue.status === "open" &&
+    !dirtyBundles &&
+    rowsMatchIssueBundles(standingRows, labelRoute?.bundles);
   const baselineLabelled = baselineLabelledForRoute(standingRows.length, labelRoute?.bundles);
   const currentLabelled = labelledRows ?? baselineLabelled;
   const dirtyStreet = streetName !== null && r && streetName !== r.streetName;
@@ -1751,7 +1757,7 @@ function RouteDetailPanel({
           value={currentPapersRows}
           onChange={setPapersRows}
           labelled={labelsMatchRows ? currentLabelled : []}
-          onLabelledChange={setLabelledRows}
+          onLabelledChange={labelsMatchRows ? setLabelledRows : undefined}
           labelsDisabled={!labelsMatchRows}
           onValidityChange={setPapersValid}
         />

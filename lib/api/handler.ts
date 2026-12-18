@@ -19,13 +19,17 @@ export function route(handler: Handler) {
       const params = ctx?.params ? await ctx.params : {};
       return await handler(req, params);
     } catch (err) {
+      // Logged with the request, so a 500 in the Vercel logs names the call that
+      // failed, like "[api] POST /api/issues/…/lock failed".
+      const where = `${req.method} ${req.nextUrl.pathname}`;
       if (err instanceof ZodError) {
         return fail("validation_failed", "Invalid request.", 422, err.issues);
       }
       if (err instanceof ServiceError) {
+        if (err.status >= 500) console.error(`[api] ${where} failed: ${err.message}`);
         return fail(err.code, err.message, err.status, err.details);
       }
-      console.error("[api] unhandled error:", err);
+      console.error(`[api] ${where} unhandled error:`, err);
       return fail("internal", "Unexpected server error.", 500);
     }
   };

@@ -10,6 +10,7 @@ import type {
 import type { CaptainPayoutRow, CaptainRow, FinancialYearRow, IssueRow, PayType } from "@/types/db";
 
 import { calculationStatus, effectiveAmount } from "./derive";
+import { recalculateOpenIssues } from "./recalc";
 import { coerceCaptainNumerics, coercePayoutNumerics, db, throwDb } from "./shared";
 
 export interface YearSummary {
@@ -219,6 +220,9 @@ export async function unarchiveYear(id: string): Promise<YearSummary> {
   if (!year.archived) throw conflict("Financial year is not archived.");
   const { error } = await db().from("financial_years").update({ archived: false }).eq("id", id);
   if (error) throwDb(error);
+  // Archived years skip recalculation, so the year's open issues catch up on
+  // whatever changed hands while it was archived.
+  await recalculateOpenIssues();
   const detail = await fetchYear(id);
   const { data } = await db().from("issues").select("id").eq("financial_year_id", id);
   return {

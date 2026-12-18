@@ -6,7 +6,7 @@ import { z } from "zod";
 
 vi.mock("@/lib/supabase/auth", () => ({ getClaims: vi.fn() }));
 
-import { conflict } from "@/lib/api/errors";
+import { ServiceError, conflict } from "@/lib/api/errors";
 import { parseBody, route } from "@/lib/api/handler";
 import { ok } from "@/lib/api/respond";
 import { getClaims } from "@/lib/supabase/auth";
@@ -72,6 +72,18 @@ describe("route()", () => {
     const res = await handler(req(), ctx);
     expect(res.status).toBe(500);
     expect((await res.json()).error.message).toBe("Unexpected server error.");
+    consoleError.mockRestore();
+  });
+
+  it("logs a server failure with the request that hit it", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const handler = route(async () => {
+      throw new ServiceError("internal", "Unexpected database error.", 500);
+    });
+    await handler(req(), ctx);
+    expect(consoleError).toHaveBeenCalledWith(
+      "[api] POST /api/test failed: Unexpected database error.",
+    );
     consoleError.mockRestore();
   });
 

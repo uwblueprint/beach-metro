@@ -271,7 +271,12 @@ export async function updateVolunteerRecord(
 
   const { error } = await db().from("volunteers").update(patch).eq("id", id);
   if (error) throwDb(error);
-  if (input.captainTerritoryId !== undefined) await recalculateOpenIssues();
+  if (
+    input.captainTerritoryId !== undefined &&
+    input.captainTerritoryId !== current.captain_territory_id
+  ) {
+    await recalculateOpenIssues();
+  }
   return getVolunteer(id);
 }
 
@@ -332,9 +337,11 @@ export async function retireVolunteer(
     .eq("assigned_volunteer_id", id)
     .is("deleted_at", null);
   if (detachError) throwDb(detachError);
-  await recalculateOpenIssues();
 
+  // The note goes in before the slower recalculation, so a recalculation that
+  // fails can't lose it from a retirement that has already landed.
   if (input.note) await createNoteRecord("volunteer", id, { text: input.note });
+  await recalculateOpenIssues();
 
   return getVolunteer(id);
 }

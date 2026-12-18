@@ -275,11 +275,13 @@ export async function retireCaptain(
     .is("deleted_at", null);
   if (dropsError) throwDb(dropsError);
 
+  // The note goes in before the slower recalculation, so a recalculation that
+  // fails can't lose it from a retirement that has already landed.
+  if (input.note) await createNoteRecord("captain", id, { text: input.note });
+
   // Territory and drops are now detached, so open-issue cells no longer roll up
   // to this captain — recompute them to zero (unpaid cells only; paid stay frozen).
   await recalculateOpenIssues();
-
-  if (input.note) await createNoteRecord("captain", id, { text: input.note });
 
   return getCaptain(id);
 }

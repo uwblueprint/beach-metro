@@ -572,6 +572,10 @@ describe.skipIf(!RUN)("open-issue pay follows whoever carries each route", () =>
     await S().years.archiveYear(year.id);
     await S().captains.updateCaptainRecord(cara.id, { payRate: 2 });
     expect(await cell(issue.id, cara.id)).toBe(1);
+
+    // Un-archiving brings the year's open issues up to the current rate.
+    await S().years.unarchiveYear(year.id);
+    expect(await cell(issue.id, cara.id)).toBe(2);
   });
 
   it("takes a retired captain off the drops they carried", async () => {

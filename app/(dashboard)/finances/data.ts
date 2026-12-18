@@ -22,6 +22,8 @@ export type PaymentDetail = {
   territory: string;
   bundleCount: number;
   ratePerBundle: number;
+  /** bundleCount × ratePerBundle. A frozen cell's own amount can differ from it. */
+  calculatedAmount: number;
 };
 
 export type CellOverride = {

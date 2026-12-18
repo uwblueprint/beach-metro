@@ -1510,6 +1510,7 @@ export default function FinancesPage() {
                                   territory: `${captain.name}'s territory`,
                                   bundleCount: quantity,
                                   ratePerBundle: captain.payRate,
+                                  calculatedAmount: cell.calculatedAmount,
                                 }}
                                 comment={cell.comment ?? undefined}
                                 onCommentChange={(nextComment) =>

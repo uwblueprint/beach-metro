@@ -181,7 +181,11 @@ function RouteDetailsFields({
   const [labelledRows, setLabelledRows] = useState<boolean[] | null>(null);
 
   const labelRoute = routeId ? findLabelRoute(labels.data, routeId) : null;
+  // Ticks only apply to an open issue whose bundles are the rows shown. While
+  // they don't, row edits must not rewrite the ticks, or removing an added row
+  // would untick a labelled bundle and the next save would unmark it.
   const labelsMatchRows =
+    labels.data?.issue.status === "open" &&
     !papersRowsDiffer(papersRows, initial.papersRows) &&
     rowsMatchIssueBundles(initial.papersRows, labelRoute?.bundles);
   const baselineLabelled = useMemo(
@@ -378,7 +382,7 @@ function RouteDetailsFields({
             value={papersRows}
             onChange={setPapersRows}
             labelled={labelsMatchRows ? currentLabelled : []}
-            onLabelledChange={setLabelledRows}
+            onLabelledChange={labelsMatchRows ? setLabelledRows : undefined}
             labelsDisabled={!labelsMatchRows}
             startEditingLast={initial.startEditingLast}
             onValidityChange={setPapersValid}

@@ -241,7 +241,7 @@ export async function updateTerritoryRecord(
   id: string,
   input: z.infer<typeof updateTerritory>,
 ): Promise<TerritoryDetail> {
-  await fetchTerritory(id);
+  const existing = await fetchTerritory(id);
 
   const patch: Record<string, unknown> = {};
   if (input.color !== undefined) patch.color = input.color;
@@ -263,7 +263,12 @@ export async function updateTerritoryRecord(
 
   const { error } = await db().from("captain_territories").update(patch).eq("id", id);
   if (error) throwDb(error); // unique violation (captain already owns a territory) → 409
-  if (input.assignedCaptainId !== undefined) await recalculateOpenIssues();
+  if (
+    input.assignedCaptainId !== undefined &&
+    input.assignedCaptainId !== existing.assigned_captain_id
+  ) {
+    await recalculateOpenIssues();
+  }
   return getTerritory(id);
 }
 

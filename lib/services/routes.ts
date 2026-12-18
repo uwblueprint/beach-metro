@@ -451,7 +451,12 @@ export async function updateRouteRecord(
 
   const { error } = await db().from("volunteer_routes").update(patch).eq("id", id);
   if (error) throwDb(error);
-  if (input.assignedCaptainId !== undefined) await recalculateOpenIssues();
+  if (
+    input.assignedCaptainId !== undefined &&
+    input.assignedCaptainId !== existing.assigned_captain_id
+  ) {
+    await recalculateOpenIssues();
+  }
   return getRoute(id);
 }
 
