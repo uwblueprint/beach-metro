@@ -89,19 +89,35 @@ export interface LabelSheet {
 const REPRINTABLE_ISSUES = 12;
 
 /**
- * Issues the label screen offers, newest first.
+ * Issues the label screen offers, newest first: the next open issue still to
+ * come, then the recent ones up to today.
  *
  * Capped rather than unbounded: reprints are for "we jammed the printer on the
- * last run", not for trawling years of history.
+ * last run", not for trawling years of history. Issues further ahead are left
+ * out, since a year laid out in advance would otherwise fill the list with
+ * future runs and push out the current one.
  */
 export async function listLabelIssues(): Promise<IssueRow[]> {
-  const { data, error } = await db()
-    .from("issues")
-    .select("*")
-    .order("date", { ascending: false })
-    .limit(REPRINTABLE_ISSUES);
-  if (error) throwDb(error);
-  return (data ?? []) as IssueRow[];
+  const client = db();
+  const date = today();
+  const [nextRes, recentRes] = await Promise.all([
+    client
+      .from("issues")
+      .select("*")
+      .eq("status", "open")
+      .gt("date", date)
+      .order("date", { ascending: true })
+      .limit(1),
+    client
+      .from("issues")
+      .select("*")
+      .lte("date", date)
+      .order("date", { ascending: false })
+      .limit(REPRINTABLE_ISSUES),
+  ]);
+  if (nextRes.error) throwDb(nextRes.error);
+  if (recentRes.error) throwDb(recentRes.error);
+  return [...(nextRes.data ?? []), ...(recentRes.data ?? [])] as IssueRow[];
 }
 
 /**
@@ -334,12 +350,24 @@ export async function listLabels(issueId?: string): Promise<LabelSheet> {
  *
  * Labelling upserts (ignoring conflicts) so re-marking an already-labelled bundle
  * is a no-op rather than a 409 — the office ticks boxes off in whatever order.
+ * A closed issue's flags are its shipped record, so they refuse any change, the
+ * same rule the export follows when reprinting.
  */
 export async function setLabelled(
   input: z.infer<typeof markLabels>,
 ): Promise<{ labelled: number }> {
   const client = db();
-  await assertBundlesExist(input.bundles);
+  const deliveries = await assertBundlesExist(input.bundles);
+  const issueIds = [...new Set([...deliveries.values()].map((d) => d.issue_id))];
+  const { data: closed, error: issuesError } = await client
+    .from("issues")
+    .select("id")
+    .in("id", issueIds)
+    .neq("status", "open");
+  if (issuesError) throwDb(issuesError);
+  if ((closed ?? []).length > 0) {
+    throw conflict("That issue is closed, so its labelled bundles can't change.");
+  }
 
   if (input.labelled) {
     const { error } = await client.from("bundle_labels").upsert(

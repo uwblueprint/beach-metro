@@ -266,8 +266,17 @@ export async function retireCaptain(
     .eq("assigned_captain_id", id);
   if (territoryError) throwDb(territoryError);
 
-  // Territory is now detached, so open-issue cells no longer roll up to this
-  // captain — recompute them to zero (unpaid cells only; paid stay frozen).
+  // The drops this captain carried go back to having no captain, as a retired
+  // volunteer's routes go vacant, so the office sees they need someone.
+  const { error: dropsError } = await client
+    .from("volunteer_routes")
+    .update({ assigned_captain_id: null })
+    .eq("assigned_captain_id", id)
+    .is("deleted_at", null);
+  if (dropsError) throwDb(dropsError);
+
+  // Territory and drops are now detached, so open-issue cells no longer roll up
+  // to this captain — recompute them to zero (unpaid cells only; paid stay frozen).
   await recalculateOpenIssues();
 
   if (input.note) await createNoteRecord("captain", id, { text: input.note });

@@ -759,7 +759,7 @@ export function PaymentCell({
               className={cn(
                 "absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 ease-out",
                 "pointer-events-none group-hover/cell:pointer-events-auto",
-                !paid && "group-hover/cell:opacity-100",
+                !paid && "group-hover/cell:opacity-100 focus-visible:opacity-100",
                 paid && "pointer-events-none",
               )}
             >

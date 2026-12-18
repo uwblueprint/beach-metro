@@ -396,6 +396,23 @@ describe.skipIf(!RUN)("cell comments", () => {
   });
 });
 
+describe.skipIf(!RUN)("the year list", () => {
+  it("puts the newest year first, whatever the names", async () => {
+    const older = await S().years.createYear({
+      name: `${unique()} Z older`,
+      startDate: "2025-03-01",
+    });
+    const newer = await S().years.createYear({
+      name: `${unique()} A newer`,
+      startDate: "2026-03-01",
+    });
+    createdYearIds.push(older.id, newer.id);
+
+    const ids = (await S().years.listYears({})).map((y) => y.id);
+    expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+  });
+});
+
 describe.skipIf(!RUN)("renaming a year", () => {
   it("changes the name and leaves the start date alone", async () => {
     const year = await S().years.createYear({ name: unique(), startDate: "2026-03-01" });
@@ -498,5 +515,19 @@ describe.skipIf(!RUN)("the year's CSV export", () => {
       () => new Headers({ "content-disposition": `attachment; filename="${filename}"` }),
     ).not.toThrow();
     expect(filename).toMatch(/^finances-[a-z0-9-]+\.csv$/);
+  });
+
+  it("names the substitute on a covered payment", async () => {
+    const { yearId, issueId } = await makeYearWithIssue();
+    const [first, second] = await S().payouts.listPayouts(issueId);
+    if (!second) return; // needs at least two captains
+    await S().payouts.setPayoutSubstitute(first.id, second.captainId);
+
+    const { csv } = await S().years.exportYearCsv(yearId);
+    const grid = await S().years.getYearDetail(yearId);
+    const covered = grid.issues
+      .find((i) => i.id === issueId)!
+      .cells.find((c) => c.payoutId === first.id)!;
+    expect(csv).toContain(`(covered by ${covered.substituteCaptainName})`);
   });
 });

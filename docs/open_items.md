@@ -82,9 +82,9 @@ Remove entries as they're resolved (and record the decision in
   / `db:seed`), and the full suite (46 unit + 8 live integration) plus
   `pnpm smoke` all pass against the hosted project. Smoke admin
   (`smoke-admin@example.com`) is live.
-- **CI secrets.** Integration tests self-skip in CI until
-  `SUPABASE_DB_URL` + `SUPABASE_SECRET_KEY` are added as GitHub Actions
-  secrets (decide whether CI should touch the hosted DB at all).
+- ~~**CI secrets.**~~ **Resolved.** CI's `integration` job runs the database suites
+  on a throwaway local stack, and `vitest.config.ts` skips them whenever
+  `.env.local` points at the hosted project, so no test touches the hosted DB.
 - **`pnpm db:types` fails locally.** `--db-url` shells out to Docker for
   introspection (none running here); `--project-id` needs an interactive
   `supabase login`. Types were instead hand-verified via a direct
@@ -115,9 +115,8 @@ Remove entries as they're resolved (and record the decision in
   happened while writing this. The members suite now asserts only on single-read
   properties or its own fixture rows, and its `afterAll` sweeps strays by a
   suite-specific marker (`ITMembers`, deliberately not the plain `IT` the other suite
-  uses — sweeping that deleted rows the other suite was still using). **This is the
-  concrete argument for a separate CI database** before adding
-  `SUPABASE_DB_URL` / `SUPABASE_SECRET_KEY` as Actions secrets.
+  uses — sweeping that deleted rows the other suite was still using). The suites now
+  run only against a local stack (see CI secrets above).
 - ~~**No reactivation, but retirement is now reachable from the UI.**~~ **Resolved** alongside the item above.
 - **Add Member is still a no-op.** The button has no form and no design. What it
   needs is written up in the PR description: volunteers need address validation

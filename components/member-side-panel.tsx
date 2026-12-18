@@ -384,7 +384,9 @@ function VolunteerContent({ id }: { id: string }) {
         volunteerId={id}
         routeId={editingRouteId}
         onSuccess={() => {
-          void queryClient.invalidateQueries({ queryKey: memberKeys.volunteer(id) });
+          // The table's route column and the Routes map's street lines change too.
+          void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+          void queryClient.invalidateQueries({ queryKey: ["route-paths"] });
         }}
       />
     </>
@@ -1059,12 +1061,14 @@ function MemberSidePanel({ member, creating, onClose, onCreated }: MemberSidePan
 
     if (!wasActiveRef.current) return;
 
+    // Cleared as the close starts, so picking a member mid-close opens the panel
+    // again rather than leaving it at zero width.
+    wasActiveRef.current = false;
     setOpen(false);
     const closeMs = readCssDurationMs("--panel-close-dur", 350);
     closeTimerRef.current = setTimeout(() => {
       setDisplayed(null);
       setDisplayedCreating(false);
-      wasActiveRef.current = false;
       closeTimerRef.current = null;
     }, closeMs);
 

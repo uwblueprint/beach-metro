@@ -267,6 +267,35 @@ describe.runIf(RUN)("a drop on the label sheet", () => {
   });
 });
 
+describe.runIf(RUN)("marking bundles labelled", () => {
+  it("refuses a closed issue, whose flags are its shipped record", async () => {
+    const captain = await makeCaptain(unique("RT").slice(-8));
+    const address = dropAddress();
+    const drop = await S().routes.createRouteRecord({
+      streetName: "Kingston Rd",
+      startAddress: address,
+      endAddress: address,
+      houseCount: 0,
+      bundles: [{ papers: 50 }],
+      assignedCaptainId: captain.id,
+    });
+    created.routeIds.push(drop.id);
+    const issue = await makeIssue();
+    const { data } = await createAdminClient()
+      .from("route_deliveries")
+      .select("id")
+      .eq("issue_id", issue.id)
+      .eq("route_id", drop.id)
+      .single();
+    const bundles = [{ deliveryId: data!.id as string, bundleIndex: 0 }];
+
+    await S().issues.closeIssue(issue.id);
+    await expect(S().labels.setLabelled({ bundles, labelled: true })).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+});
+
 describe.runIf(RUN)("a drop carried by a captain", () => {
   async function territoryFor(captainId: string) {
     const { data, error } = await createAdminClient()
@@ -374,5 +403,22 @@ describe.runIf(RUN)("the issue labels open on", () => {
     // whose bundles go out next.
     const resolved = await S().labels.resolveLabelIssue();
     expect(resolved.date).toBe(date);
+  });
+
+  it("stays in the picker when the rest of the year is laid out ahead", async () => {
+    const year = await S().years.createYear({ name: unique("Year"), startDate: "2026-03-01" });
+    created.yearIds.push(year.id);
+    const start = new Date(`${today()}T12:00:00Z`);
+    const dates = Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(start);
+      d.setUTCDate(d.getUTCDate() + 14 * (i + 1));
+      return d.toISOString().slice(0, 10);
+    });
+    await S().issues.createIssuesBatch(year.id, {
+      issues: dates.map((date) => ({ name: unique("Ahead"), date })),
+    });
+
+    const sheet = await S().labels.listLabels();
+    expect(sheet.issues.map((i) => i.id)).toContain(sheet.issue.id);
   });
 });

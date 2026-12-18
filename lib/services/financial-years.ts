@@ -68,7 +68,9 @@ export interface YearDetail {
 export async function listYears(filters: z.infer<typeof yearsQuery>): Promise<YearSummary[]> {
   const client = db();
   const [yRes, iRes] = await Promise.all([
-    client.from("financial_years").select("*").order("name"),
+    // Newest first, so the screens' "first unarchived year" default matches the
+    // overview API's newest-start-date default.
+    client.from("financial_years").select("*").order("start_date", { ascending: false }),
     client.from("issues").select("id, financial_year_id"),
   ]);
   if (yRes.error) throwDb(yRes.error);
@@ -239,7 +241,11 @@ export async function exportYearCsv(id: string): Promise<{ filename: string; csv
     const cells = detail.captains.map((c) => {
       const cell = issue.cells.find((x) => x.captainId === c.id);
       if (!cell) return "";
-      return `${cell.effectiveAmount.toFixed(2)}${cell.paid ? " (paid)" : ""}`;
+      const paid = cell.paid ? " (paid)" : "";
+      const coveredBy = cell.substituteCaptainName
+        ? ` (covered by ${cell.substituteCaptainName})`
+        : "";
+      return esc(`${cell.effectiveAmount.toFixed(2)}${paid}${coveredBy}`);
     });
     lines.push([esc(issue.name), issue.date, issue.status, ...cells].join(","));
   }

@@ -334,7 +334,9 @@ function RowActions({
       >
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* The menu draws in a portal, but React still passes its clicks up to the
+          row, whose click toggles the side panel on top of the item's own action. */}
+      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuItem onClick={() => onOpenDetails?.(member.id)}>
           Member details
         </DropdownMenuItem>

@@ -585,15 +585,17 @@ export default function LabelsPage() {
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
             <div className="pointer-events-auto flex items-center gap-4 rounded-xl bg-bg px-5 py-2.5 smooth-shadow-ring-sm">
               <p className="text-md text-primary">{selectedCount} selected</p>
-              <Button
-                type="button"
-                variant="text"
-                className="bg-bg-tertiary hover:bg-bg-quaternary"
-                onClick={() => void markSelectedLabelled()}
-                disabled={busy}
-              >
-                {markLabels.isPending ? "Marking…" : "Mark labelled"}
-              </Button>
+              {isReprint ? null : (
+                <Button
+                  type="button"
+                  variant="text"
+                  className="bg-bg-tertiary hover:bg-bg-quaternary"
+                  onClick={() => void markSelectedLabelled()}
+                  disabled={busy}
+                >
+                  {markLabels.isPending ? "Marking…" : "Mark labelled"}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="text"
@@ -618,6 +620,7 @@ export default function LabelsPage() {
               <ExportConfirmation
                 labels={pendingExport.bundles.length}
                 reprints={pendingExport.reprints}
+                marksLabelled={!isReprint}
                 exporting={exportLabels.isPending}
                 onConfirm={() => void confirmExport()}
               />
@@ -632,11 +635,14 @@ export default function LabelsPage() {
 function ExportConfirmation({
   labels,
   reprints,
+  marksLabelled,
   exporting,
   onConfirm,
 }: {
   labels: number;
   reprints: number;
+  /** False for a closed issue, whose labelled record a reprint leaves as it was. */
+  marksLabelled: boolean;
   exporting: boolean;
   onConfirm: () => void;
 }) {
@@ -650,8 +656,8 @@ function ExportConfirmation({
       </DialogHeader>
       <DialogBody>
         <p className="text-md text-secondary">
-          That fills {sheets} {sheets === 1 ? "sheet" : "sheets"} of label stock, and every bundle
-          exported is marked labelled.
+          That fills {sheets} {sheets === 1 ? "sheet" : "sheets"} of label stock
+          {marksLabelled ? ", and every bundle exported is marked labelled." : "."}
         </p>
         {reprints > 0 ? (
           <p className="text-md text-secondary">

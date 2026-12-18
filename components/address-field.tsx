@@ -33,6 +33,9 @@ export function AddressField(props: {
   const [highlight, setHighlight] = useState(0);
   const sessionRef = useRef<string>("");
   const justPickedRef = useRef(false);
+  // A saved address shown in an edit form is not a search, so suggestions wait
+  // until the person types.
+  const typedRef = useRef(false);
 
   const { value } = props;
   const visible = value.trim().length >= 3 ? suggestions : [];
@@ -42,23 +45,30 @@ export function AddressField(props: {
       justPickedRef.current = false;
       return;
     }
-    if (value.trim().length < 3) return;
+    if (!typedRef.current || value.trim().length < 3) return;
     if (!sessionRef.current) sessionRef.current = crypto.randomUUID();
 
+    // An answer for text the field no longer holds is dropped, so a slow reply
+    // can't replace newer suggestions or reopen the list after a pick.
+    let stale = false;
     const timer = setTimeout(async () => {
       try {
         const results = await api.get<AddressSuggestion[]>("/api/addresses/autocomplete", {
           q: value,
           session: sessionRef.current,
         });
+        if (stale) return;
         setSuggestions(results);
         setHighlight(0);
         setOpen(results.length > 0);
       } catch {
-        setSuggestions([]);
+        if (!stale) setSuggestions([]);
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [value]);
 
   function pick(s: AddressSuggestion) {
@@ -82,7 +92,10 @@ export function AddressField(props: {
         placeholder={props.placeholder}
         value={value}
         autoComplete="off"
-        onChange={(e) => props.onChange(e.target.value)}
+        onChange={(e) => {
+          typedRef.current = true;
+          props.onChange(e.target.value);
+        }}
         onFocus={() => setOpen(visible.length > 0)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {

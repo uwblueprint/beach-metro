@@ -38,6 +38,7 @@ import {
   walkingPathDetours,
   type MapPoint,
 } from "./derive";
+import { recalculateOpenIssues } from "./recalc";
 import { db, throwDb, today } from "./shared";
 
 export interface RouteSummary {
@@ -450,6 +451,7 @@ export async function updateRouteRecord(
 
   const { error } = await db().from("volunteer_routes").update(patch).eq("id", id);
   if (error) throwDb(error);
+  if (input.assignedCaptainId !== undefined) await recalculateOpenIssues();
   return getRoute(id);
 }
 
@@ -461,6 +463,7 @@ export async function softDeleteRoute(id: string): Promise<void> {
     .update({ deleted_at: new Date().toISOString(), assigned_volunteer_id: null })
     .eq("id", id);
   if (error) throwDb(error);
+  await recalculateOpenIssues();
 }
 
 export async function assignRouteVolunteer(id: string, volunteerId: string): Promise<RouteDetail> {
@@ -474,6 +477,7 @@ export async function assignRouteVolunteer(id: string, volunteerId: string): Pro
     .update({ assigned_volunteer_id: volunteerId })
     .eq("id", id);
   if (error) throwDb(error);
+  await recalculateOpenIssues();
   return getRoute(id);
 }
 
@@ -485,6 +489,7 @@ export async function unassignRouteVolunteer(id: string): Promise<RouteDetail> {
     .update({ assigned_volunteer_id: null })
     .eq("id", id);
   if (error) throwDb(error);
+  await recalculateOpenIssues();
   return getRoute(id);
 }
 
@@ -503,6 +508,7 @@ export async function reassignRouteVolunteer(
     .update({ assigned_volunteer_id: volunteerId })
     .eq("id", id);
   if (error) throwDb(error);
+  await recalculateOpenIssues();
   return getRoute(id);
 }
 

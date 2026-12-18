@@ -79,6 +79,13 @@ describe("renderLabelSheet", () => {
     ]);
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
   });
+
+  it("prints names with letters the label font lacks instead of failing the export", async () => {
+    const bytes = await renderLabelSheet([
+      label({ name: "Nguyễn Łukasz", address: "12 Đường Rd 🏠" }),
+    ]);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+  });
 });
 
 describe("label request schemas", () => {

@@ -45,7 +45,12 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
 
-  if (!user && !request.nextUrl.pathname.startsWith("/auth")) {
+  // Vercel Cron calls /api/cron/* with no session; each of those routes checks
+  // the CRON_SECRET bearer token itself.
+  const path = request.nextUrl.pathname;
+  const isScheduledJob = path.startsWith("/api/cron/");
+
+  if (!user && !path.startsWith("/auth") && !isScheduledJob) {
     // API clients get the spec's 401 envelope; pages redirect to login.
     if (request.nextUrl.pathname.startsWith("/api")) {
       return NextResponse.json(

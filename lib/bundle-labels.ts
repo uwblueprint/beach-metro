@@ -6,6 +6,23 @@ export function labelledArraysEqual(a: boolean[], b: boolean[]): boolean {
   return a.every((flag, i) => flag === b[i]);
 }
 
+/**
+ * Whether a route's standing bundle rows are the open issue's bundles one for one,
+ * so the tick on row 2 can stand for the issue's bundle 2. They part ways once
+ * either split is edited, as when a route's standing 50 becomes 25 + 25 after the
+ * issue was created with one 50.
+ */
+export function rowsMatchIssueBundles(
+  rows: number[],
+  issueBundles: ReadonlyArray<{ papers: number }> | undefined,
+): boolean {
+  return (
+    issueBundles !== undefined &&
+    issueBundles.length === rows.length &&
+    issueBundles.every((b, i) => b.papers === rows[i])
+  );
+}
+
 /** Baseline labelled flags for `rowCount` bundles on a route in the label sheet. */
 export function baselineLabelledForRoute(
   rowCount: number,

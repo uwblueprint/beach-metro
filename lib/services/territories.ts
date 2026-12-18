@@ -19,6 +19,7 @@ import type {
 
 import { createAddress, getAddressDetails, type AddressDetail } from "./addresses";
 import { volunteerStatus, type VolunteerStatus } from "./derive";
+import { recalculateOpenIssues } from "./recalc";
 import { db, throwDb, today } from "./shared";
 
 export interface TerritorySummary {
@@ -262,6 +263,7 @@ export async function updateTerritoryRecord(
 
   const { error } = await db().from("captain_territories").update(patch).eq("id", id);
   if (error) throwDb(error); // unique violation (captain already owns a territory) → 409
+  if (input.assignedCaptainId !== undefined) await recalculateOpenIssues();
   return getTerritory(id);
 }
 
@@ -286,6 +288,7 @@ export async function assignVolunteerToTerritory(
     .update({ captain_territory_id: territoryId })
     .eq("id", volunteerId);
   if (updateError) throwDb(updateError);
+  await recalculateOpenIssues();
   return getTerritory(territoryId);
 }
 
@@ -310,6 +313,7 @@ export async function unassignVolunteerFromTerritory(
     .update({ captain_territory_id: null })
     .eq("id", volunteerId);
   if (updateError) throwDb(updateError);
+  await recalculateOpenIssues();
   return getTerritory(territoryId);
 }
 

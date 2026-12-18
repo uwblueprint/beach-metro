@@ -23,6 +23,8 @@ interface BundlePapersTableProps {
   /** Checked ⇒ this bundle gets a printed label. Controlled when `onLabelledChange` is set. */
   labelled?: boolean[];
   onLabelledChange?: (next: boolean[]) => void;
+  /** Greys out the label ticks, for rows that aren't the bundles going out this issue. */
+  labelsDisabled?: boolean;
   /** When true, the last row's papers cell starts in the active editing state. */
   startEditingLast?: boolean;
   /** Called when every row is either filled or removed — no empty error cells remain. */
@@ -57,6 +59,7 @@ function BundlePapersTable({
   onChange,
   labelled: labelledProp,
   onLabelledChange,
+  labelsDisabled = false,
   startEditingLast = false,
   onValidityChange,
   className,
@@ -197,6 +200,7 @@ function BundlePapersTable({
             checked={allLabelled}
             indeterminate={someLabelled}
             aria-label={allLabelled ? "Unlabel all bundles" : "Label all bundles"}
+            disabled={labelsDisabled}
             onCheckedChange={() => toggleAllLabelled()}
           />
         </div>
@@ -228,6 +232,7 @@ function BundlePapersTable({
               <Checkbox
                 checked={flags[index] === true}
                 aria-label={`Label bundle ${index + 1}`}
+                disabled={labelsDisabled}
                 onCheckedChange={(checked) => setRowLabelled(index, checked === true)}
               />
             </div>

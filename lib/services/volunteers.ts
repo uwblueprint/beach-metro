@@ -26,6 +26,7 @@ import {
   type VolunteerStatus,
 } from "./derive";
 import { createNoteRecord } from "./notes";
+import { recalculateOpenIssues } from "./recalc";
 import { db, throwDb, today } from "./shared";
 
 type RouteLite = Pick<
@@ -270,6 +271,7 @@ export async function updateVolunteerRecord(
 
   const { error } = await db().from("volunteers").update(patch).eq("id", id);
   if (error) throwDb(error);
+  if (input.captainTerritoryId !== undefined) await recalculateOpenIssues();
   return getVolunteer(id);
 }
 
@@ -330,6 +332,7 @@ export async function retireVolunteer(
     .eq("assigned_volunteer_id", id)
     .is("deleted_at", null);
   if (detachError) throwDb(detachError);
+  await recalculateOpenIssues();
 
   if (input.note) await createNoteRecord("volunteer", id, { text: input.note });
 
@@ -350,4 +353,5 @@ export async function deleteVolunteer(id: string): Promise<void> {
 
   const { error } = await client.from("volunteers").delete().eq("id", id);
   if (error) throwDb(error);
+  await recalculateOpenIssues();
 }

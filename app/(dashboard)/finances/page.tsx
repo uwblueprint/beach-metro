@@ -42,6 +42,7 @@ import {
 import {
   useAddIssue,
   useArchiveYear,
+  useClearOverride,
   useCreateYear,
   useDeleteIssue,
   useMarkPaid,
@@ -344,7 +345,7 @@ export default function FinancesPage() {
     name: string;
   } | null>(null);
 
-  const { data: years } = useYears();
+  const { data: years, isError: yearsFailed, error: yearsError } = useYears();
   // Default to the newest non-archived year, matching what the overview picks.
   const defaultYear = years?.find((y) => !y.archived) ?? years?.[0];
   const activeYearId = selectedYearId ?? defaultYear?.id ?? null;
@@ -360,6 +361,7 @@ export default function FinancesPage() {
   const deleteIssue = useDeleteIssue(activeYearId);
   const toggleLock = useToggleIssueLock(activeYearId);
   const overridePayout = useOverridePayout(activeYearId);
+  const clearOverride = useClearOverride(activeYearId);
   const markPaid = useMarkPaid(activeYearId);
   const setSubstitute = useSetSubstitute(activeYearId);
   const setCellComment = useSetCellComment(activeYearId);
@@ -584,7 +586,15 @@ export default function FinancesPage() {
     const parsed = parseFloat(editValue);
     if (Number.isNaN(parsed) || parsed < 0) return setEditingCell(null);
 
-    // Typing the calculated value back in means "no override", so clear instead.
+    // Typing the calculated value back into an overridden cell means "no override",
+    // so the override is cleared and the cell follows the calculation again.
+    if (cell.calculationStatus === "overridden" && parsed === cell.calculatedAmount) {
+      setEditingCell(null);
+      clearOverride.mutate(key, {
+        onSuccess: () => setFlashTriggers((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 })),
+      });
+      return;
+    }
     if (parsed === cell.effectiveAmount) return setEditingCell(null);
 
     setEditingCell(null);
@@ -633,9 +643,14 @@ export default function FinancesPage() {
     const label = draftIssue?.label.trim();
     setDraftIssue(null);
     if (!label || !activeYearId) return;
-    // No date field in the design, so a new issue is dated today. Its position in
-    // the year (and so its reporting quarter) follows from that.
-    const today = new Date().toISOString().slice(0, 10);
+    // No date field in the design, so a new issue is dated today in Toronto. Its
+    // position in the year (and so its reporting quarter) follows from that.
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
     addIssue.mutate({ name: label, date: today });
   }
 
@@ -673,7 +688,7 @@ export default function FinancesPage() {
     if (activeYearId) window.location.href = yearCsvUrl(activeYearId);
   }
 
-  if (isError) {
+  if (isError || yearsFailed) {
     return (
       <div className="page-container">
         <div className="page">
@@ -682,7 +697,9 @@ export default function FinancesPage() {
               <h1 className="text-md text-primary">Finances</h1>
             </div>
             <p className="p-6 text-md text-secondary">
-              {error instanceof Error ? error.message : "Could not load this finance table."}
+              {(error ?? yearsError) instanceof Error
+                ? (error ?? yearsError)!.message
+                : "Could not load this finance table."}
             </p>
           </div>
         </div>

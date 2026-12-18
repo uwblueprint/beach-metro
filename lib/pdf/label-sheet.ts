@@ -61,6 +61,24 @@ function fitSize(font: PDFFont, text: string, maxWidth: number, size: number): n
   return s;
 }
 
+/**
+ * Keep only letters the font can draw. The built-in Helvetica covers the
+ * Windows-1252 set and pdf-lib throws on anything else, so one name like
+ * "Nguyễn" would fail the whole export. A letter it lacks loses its accent
+ * ("ễ" prints as "e"); anything still missing prints as "?".
+ */
+function printable(font: PDFFont, text: string): string {
+  const drawable = new Set(font.getCharacterSet());
+  const canDraw = (s: string) => [...s].every((ch) => drawable.has(ch.codePointAt(0)!));
+  return [...text]
+    .map((ch) => {
+      if (canDraw(ch)) return ch;
+      const unaccented = ch.normalize("NFKD").replace(/\p{M}/gu, "");
+      return unaccented && canDraw(unaccented) ? unaccented : "?";
+    })
+    .join("");
+}
+
 /** Draw `text` horizontally centred in [x, x+width], shrinking it if it overruns. */
 function drawCentered(
   page: PDFPage,
@@ -79,6 +97,7 @@ function drawCentered(
   },
 ): void {
   if (!text) return;
+  text = printable(opts.font, text);
   const inset = opts.inset ?? PAD;
   const size = fitSize(opts.font, text, opts.width - 2 * inset, opts.size);
   const w = opts.font.widthOfTextAtSize(text, size);

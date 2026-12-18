@@ -140,18 +140,18 @@ export async function getOverview(filters: z.infer<typeof periodQuery>): Promise
   const inRange = allIssues.filter((i) => i.date >= range.from && i.date <= range.to);
   const issueIds = inRange.map((i) => i.id);
 
-  const [payoutsRes, deliveriesRes] = await Promise.all([
+  // Deliveries are read one issue at a time: a year runs to about 200 per issue,
+  // past the 1000 rows one read returns, so a single read lost later issues.
+  const [payoutsRes, ...deliveriesByIssue] = await Promise.all([
     issueIds.length
       ? client.from("captain_payouts").select("*").in("issue_id", issueIds)
       : Promise.resolve({ data: [], error: null }),
-    issueIds.length
-      ? client.from("route_deliveries").select("*").in("issue_id", issueIds)
-      : Promise.resolve({ data: [], error: null }),
+    ...issueIds.map((id) => client.from("route_deliveries").select("*").eq("issue_id", id)),
   ]);
   if (payoutsRes.error) throwDb(payoutsRes.error);
-  if (deliveriesRes.error) throwDb(deliveriesRes.error);
+  for (const res of deliveriesByIssue) if (res.error) throwDb(res.error);
   const payouts = (payoutsRes.data ?? []) as CaptainPayoutRow[];
-  const deliveries = (deliveriesRes.data ?? []) as RouteDeliveryRow[];
+  const deliveries = deliveriesByIssue.flatMap((res) => (res.data ?? []) as RouteDeliveryRow[]);
 
   const date = today();
   const nameOf = (id: string) => {

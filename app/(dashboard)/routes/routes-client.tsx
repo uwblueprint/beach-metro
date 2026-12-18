@@ -37,7 +37,12 @@ import { Input } from "@/components/ui/input";
 import { PillGroup } from "@/components/ui/pill-group";
 import { SearchBar } from "@/components/ui/search-bar";
 import { api } from "@/lib/api/client";
-import { baselineLabelledForRoute, diffLabelMarks, labelledArraysEqual } from "@/lib/bundle-labels";
+import {
+  baselineLabelledForRoute,
+  diffLabelMarks,
+  labelledArraysEqual,
+  rowsMatchIssueBundles,
+} from "@/lib/bundle-labels";
 import { greedySplit } from "@/lib/services/derive";
 import type { LabelSheet } from "@/features/labels/api";
 import { cn } from "@/lib/utils";
@@ -158,6 +163,8 @@ interface RouteSummary {
   end: { latitude: number; longitude: number } | null;
   startLabel: string | null;
   endLabel: string | null;
+  /** The saved split, as the list endpoint sends it; empty when none is stored. */
+  bundles: Array<{ papers: number }>;
 }
 interface RouteDetail extends RouteSummary {
   /** Drops only: what kind of building receives it, and what it is called. */
@@ -941,24 +948,33 @@ export function RoutesClient({
     return list;
   }, [routes.data, activeDeliveryType, activeVacancy, activeCaptainIds, q]);
 
-  const mapRoutes: MapRoute[] = filteredRoutes.map((r) => {
-    const drop = isDropSummary(r);
-    return {
-      id: r.id,
-      streetName: r.streetName,
-      lifecycle: r.lifecycle,
-      suspended: r.suspended,
-      needsAttention: r.needsAttention,
-      start: r.start,
-      end: r.end,
-      path: drop ? null : (pathById.get(r.id) ?? null),
-      label: deliveryListLabel(r),
-      volunteerName: r.assignedVolunteer ? r.assignedVolunteer.displayName : null,
-      bundleCount: greedySplit(Math.max(0, Math.floor(r.papers))).length,
-      papers: r.papers,
-      isDrop: drop,
-    };
-  });
+  // Memoised so a refetch that brings back the same routes keeps the same objects,
+  // and the map's fit-to-selection effect doesn't pull the camera back each time.
+  const mapRoutes: MapRoute[] = useMemo(
+    () =>
+      filteredRoutes.map((r) => {
+        const drop = isDropSummary(r);
+        return {
+          id: r.id,
+          streetName: r.streetName,
+          lifecycle: r.lifecycle,
+          suspended: r.suspended,
+          needsAttention: r.needsAttention,
+          start: r.start,
+          end: r.end,
+          path: drop ? null : (pathById.get(r.id) ?? null),
+          label: deliveryListLabel(r),
+          volunteerName: r.assignedVolunteer ? r.assignedVolunteer.displayName : null,
+          bundleCount:
+            r.bundles.length > 0
+              ? r.bundles.length
+              : greedySplit(Math.max(0, Math.floor(r.papers))).length,
+          papers: r.papers,
+          isDrop: drop,
+        };
+      }),
+    [filteredRoutes, pathById],
+  );
   const listRoutes = filteredRoutes;
   const mapHomes: MapHome[] = showHomes
     ? (volunteers.data ?? []).map((v) => ({
@@ -1134,6 +1150,8 @@ function RouteList(props: {
             tabIndex={0}
             onClick={() => props.onSelect(r.id)}
             onKeyDown={(e) => {
+              // Keys pressed on the row's own menu button or items bubble up here too.
+              if (e.target !== e.currentTarget) return;
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 props.onSelect(r.id);
@@ -1485,11 +1503,10 @@ function RouteDetailPanel({
   }, [onMemberHomeChange, r, asDropForMap, mapVolunteerId, mapCaptainId, volunteers.data]);
 
   const labelRoute = findLabelRoute(labels.data, routeId);
-  const currentPapersRowsForLabels = papersRows ?? (r ? papersRowsFromRoute(r) : []);
-  const baselineLabelled = baselineLabelledForRoute(
-    currentPapersRowsForLabels.length,
-    labelRoute?.bundles,
-  );
+  const standingRows = r ? papersRowsFromRoute(r) : [];
+  const dirtyBundles = papersRows !== null && r && papersRowsDiffer(papersRows, standingRows);
+  const labelsMatchRows = !dirtyBundles && rowsMatchIssueBundles(standingRows, labelRoute?.bundles);
+  const baselineLabelled = baselineLabelledForRoute(standingRows.length, labelRoute?.bundles);
   const currentLabelled = labelledRows ?? baselineLabelled;
   const dirtyStreet = streetName !== null && r && streetName !== r.streetName;
   const dirtyNotes = notes !== null && r && (notes || null) !== (r.notes || null);
@@ -1499,9 +1516,10 @@ function RouteDetailPanel({
   const dirtySide = side !== null && r && (side || null) !== (r.side || null);
   const dirtyDropKind = dropKind !== null && r && dropKind !== (r.dropKind ?? DEFAULT_DROP_KIND);
   const dirtyDropName = dropName !== null && r && (dropName || null) !== (r.dropName || null);
-  const dirtyBundles =
-    papersRows !== null && r && papersRowsDiffer(papersRows, papersRowsFromRoute(r));
-  const dirtyLabels = labelledRows !== null && !labelledArraysEqual(labelledRows, baselineLabelled);
+  const dirtyLabels =
+    labelsMatchRows &&
+    labelledRows !== null &&
+    !labelledArraysEqual(labelledRows, baselineLabelled);
   const dirty =
     dirtyStreet ||
     dirtyNotes ||
@@ -1562,6 +1580,8 @@ function RouteDetailPanel({
       setVolunteerId(null);
       setCaptainId(null);
       setSide(null);
+      setDropKind(null);
+      setDropName(null);
       setPapersRows(null);
       setLabelledRows(null);
     },
@@ -1571,6 +1591,7 @@ function RouteDetailPanel({
     // against a baseline the database no longer matches.
     onSettled: () => {
       detail.refetch();
+      labels.refetch();
       onChanged();
     },
   });
@@ -1581,6 +1602,8 @@ function RouteDetailPanel({
     setVolunteerId(null);
     setCaptainId(null);
     setSide(null);
+    setDropKind(null);
+    setDropName(null);
     setPapersRows(null);
     setLabelledRows(null);
   }
@@ -1727,8 +1750,9 @@ function RouteDetailPanel({
         <BundlePapersTable
           value={currentPapersRows}
           onChange={setPapersRows}
-          labelled={currentLabelled}
+          labelled={labelsMatchRows ? currentLabelled : []}
           onLabelledChange={setLabelledRows}
+          labelsDisabled={!labelsMatchRows}
           onValidityChange={setPapersValid}
         />
 

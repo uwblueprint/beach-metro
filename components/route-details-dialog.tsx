@@ -20,7 +20,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ApiError } from "@/lib/api/client";
-import { baselineLabelledForRoute, diffLabelMarks, labelledArraysEqual } from "@/lib/bundle-labels";
+import {
+  baselineLabelledForRoute,
+  diffLabelMarks,
+  labelledArraysEqual,
+  rowsMatchIssueBundles,
+} from "@/lib/bundle-labels";
 import { greedySplit } from "@/lib/services/derive";
 import type { RouteDetail } from "@/lib/services/routes";
 import { useLabels, type LabelSheet } from "@/features/labels/api";
@@ -176,11 +181,14 @@ function RouteDetailsFields({
   const [labelledRows, setLabelledRows] = useState<boolean[] | null>(null);
 
   const labelRoute = routeId ? findLabelRoute(labels.data, routeId) : null;
+  const labelsMatchRows =
+    !papersRowsDiffer(papersRows, initial.papersRows) &&
+    rowsMatchIssueBundles(initial.papersRows, labelRoute?.bundles);
   const baselineLabelled = useMemo(
-    () => baselineLabelledForRoute(papersRows.length, labelRoute?.bundles),
-    [papersRows.length, labelRoute?.bundles],
+    () => baselineLabelledForRoute(initial.papersRows.length, labelRoute?.bundles),
+    [initial.papersRows.length, labelRoute?.bundles],
   );
-  const currentLabelled = labelledRows ?? baselineLabelled;
+  const currentLabelled = labelsMatchRows ? (labelledRows ?? baselineLabelled) : baselineLabelled;
 
   const busy = createRoute.isPending || updateRoute.isPending;
   const hasChanges = formHasChanges(initial, {
@@ -236,7 +244,12 @@ function RouteDetailsFields({
           body.endAddress = resolveAddress(end, endPlaceId);
         }
         await updateRoute.mutateAsync({ id: routeId, body });
-        if (labelRoute && labelledRows && !labelledArraysEqual(labelledRows, baselineLabelled)) {
+        if (
+          labelsMatchRows &&
+          labelRoute &&
+          labelledRows &&
+          !labelledArraysEqual(labelledRows, baselineLabelled)
+        ) {
           const { mark, unmark } = diffLabelMarks(
             labelRoute.deliveryId,
             baselineLabelled,
@@ -262,6 +275,7 @@ function RouteDetailsFields({
             );
           }
           const results = await Promise.all(markCalls);
+          void labels.refetch();
           for (const res of results) {
             if (!res.ok) {
               const body = (await res.json().catch(() => null)) as {
@@ -363,8 +377,9 @@ function RouteDetailsFields({
           <BundlePapersTable
             value={papersRows}
             onChange={setPapersRows}
-            labelled={currentLabelled}
+            labelled={labelsMatchRows ? currentLabelled : []}
             onLabelledChange={setLabelledRows}
+            labelsDisabled={!labelsMatchRows}
             startEditingLast={initial.startEditingLast}
             onValidityChange={setPapersValid}
           />

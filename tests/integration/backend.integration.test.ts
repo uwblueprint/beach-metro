@@ -461,6 +461,162 @@ describe.skipIf(!RUN)("retiring a captain zeros their open-issue cells", () => {
   });
 });
 
+describe.skipIf(!RUN)("open-issue pay follows whoever carries each route", () => {
+  const ids = {
+    captainIds: [] as string[],
+    territoryIds: [] as string[],
+    volunteerIds: [] as string[],
+    routeIds: [] as string[],
+    yearIds: [] as string[],
+    addressIds: [] as string[],
+  };
+  const uniqueEmail = (label: string) =>
+    `it-${label.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@example.com`;
+
+  async function makeCaptain(label: string) {
+    const captain = await S().captains.createCaptainRecord({
+      displayName: `IT ${label}`,
+      firstName: "IT",
+      lastName: label,
+      email: uniqueEmail(label),
+      phone: "416-555-0102",
+      payType: "bundle",
+      payRate: 1,
+      payCadence: "biweekly",
+      startDate: "2026-01-01",
+      endDate: null,
+      note: null,
+    });
+    ids.captainIds.push(captain.id);
+    ids.territoryIds.push(captain.territory!.id);
+    return captain;
+  }
+
+  // A volunteer in the territory, carrying a 50-paper route, which is one bundle.
+  async function makeCarriedRoute(territoryId: string, street: string) {
+    const volunteer = await S().volunteers.createVolunteerRecord({
+      displayName: `IT ${street} Vol`,
+      firstName: "IT",
+      lastName: `${street} Vol`,
+      email: uniqueEmail(street.replace(/\W/g, "")),
+      phone: "416-555-0103",
+      address: { addressLines: [`5 ${street}`] },
+      captainTerritoryId: territoryId,
+      startDate: "2026-01-01",
+      endDate: null,
+      note: null,
+    });
+    ids.volunteerIds.push(volunteer.id);
+    ids.addressIds.push(volunteer.address.id);
+    const route = await S().routes.createRouteRecord({
+      startAddress: { addressLines: [`5 ${street}`] },
+      endAddress: { addressLines: [`55 ${street}`] },
+      streetName: street,
+      side: null,
+      assignedVolunteerId: volunteer.id,
+      houseCount: 25,
+      papers: 50,
+      note: null,
+    });
+    ids.routeIds.push(route.id);
+    ids.addressIds.push(route.startAddress.id, route.endAddress.id);
+    return { volunteer, route };
+  }
+
+  async function makeIssue() {
+    const year = await S().years.createYear({
+      name: `IT-FOLLOW ${crypto.randomUUID().slice(0, 8)}`,
+      startDate: "2026-01-01",
+    });
+    ids.yearIds.push(year.id);
+    const [issue] = await S().issues.createIssuesBatch(year.id, {
+      issues: [{ name: "Follow Issue", date: "2026-07-09" }],
+    });
+    return { year, issue };
+  }
+
+  const cell = async (issueId: string, captainId: string) =>
+    (await S().payouts.listPayouts(issueId)).find((p) => p.captainId === captainId)!
+      .calculatedAmount;
+
+  it("moves the pay when the volunteer changes territory, goes vacant or the route is deleted", async () => {
+    const ann = await makeCaptain("FollowAnn");
+    const bob = await makeCaptain("FollowBob");
+    const { volunteer, route } = await makeCarriedRoute(ann.territory!.id, "Follow Pay Way");
+    const { issue } = await makeIssue();
+    expect(await cell(issue.id, ann.id)).toBe(1);
+    expect(await cell(issue.id, bob.id)).toBe(0);
+
+    await S().volunteers.updateVolunteerRecord(volunteer.id, {
+      captainTerritoryId: bob.territory!.id,
+    });
+    expect(await cell(issue.id, ann.id)).toBe(0);
+    expect(await cell(issue.id, bob.id)).toBe(1);
+
+    await S().routes.unassignRouteVolunteer(route.id);
+    expect(await cell(issue.id, bob.id)).toBe(0);
+
+    await S().routes.assignRouteVolunteer(route.id, volunteer.id);
+    expect(await cell(issue.id, bob.id)).toBe(1);
+
+    await S().routes.softDeleteRoute(route.id);
+    expect(await cell(issue.id, bob.id)).toBe(0);
+  });
+
+  it("leaves an archived year's cells alone when a rate changes", async () => {
+    const cara = await makeCaptain("FollowCara");
+    await makeCarriedRoute(cara.territory!.id, "Archived Pay Way");
+    const { year, issue } = await makeIssue();
+    expect(await cell(issue.id, cara.id)).toBe(1);
+
+    await S().years.archiveYear(year.id);
+    await S().captains.updateCaptainRecord(cara.id, { payRate: 2 });
+    expect(await cell(issue.id, cara.id)).toBe(1);
+  });
+
+  it("takes a retired captain off the drops they carried", async () => {
+    const dee = await makeCaptain("FollowDee");
+    const drop = await S().routes.createRouteRecord({
+      streetName: "Kingston Rd",
+      startAddress: { addressLines: ["1801 Follow Drop Rd"] },
+      endAddress: { addressLines: ["1801 Follow Drop Rd"] },
+      houseCount: 0,
+      bundles: [{ papers: 50 }],
+      assignedCaptainId: dee.id,
+    });
+    ids.routeIds.push(drop.id);
+    ids.addressIds.push(drop.startAddress.id);
+
+    await S().captains.retireCaptain(dee.id);
+    const { data } = await createAdminClient()
+      .from("volunteer_routes")
+      .select("assigned_captain_id")
+      .eq("id", drop.id)
+      .single();
+    expect(data!.assigned_captain_id).toBeNull();
+  });
+
+  afterAll(async () => {
+    if (!RUN) return;
+    const client = createAdminClient();
+    // FK-safe order; each year cascades its issues, payouts and deliveries.
+    for (const id of ids.yearIds) await client.from("financial_years").delete().eq("id", id);
+    if (ids.routeIds.length > 0) {
+      await client.from("route_deliveries").delete().in("route_id", ids.routeIds);
+      await client.from("volunteer_routes").delete().in("id", ids.routeIds);
+    }
+    for (const id of ids.volunteerIds) await client.from("volunteers").delete().eq("id", id);
+    for (const id of ids.addressIds) await client.from("addresses").delete().eq("id", id);
+    if (ids.captainIds.length > 0) {
+      await client.from("captain_payouts").delete().in("captain_id", ids.captainIds);
+    }
+    for (const id of ids.territoryIds) {
+      await client.from("captain_territories").delete().eq("id", id);
+    }
+    for (const id of ids.captainIds) await client.from("captains").delete().eq("id", id);
+  });
+});
+
 // Standing route bundles: the DB trigger that keeps bundles/papers consistent,
 // and the service-level reseed rule that decides which of the two wins.
 describe.skipIf(!RUN)("route standing bundles", () => {
